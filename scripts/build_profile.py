@@ -1,4 +1,6 @@
-"""Render self-contained profile art with Python stdlib; fetch live public GitHub data."""
+"""Create the Crime 101-inspired profile: local cinematic artwork plus actual GitHub activity."""
+from __future__ import annotations
+import base64
 import datetime as dt
 import html
 import json
@@ -9,10 +11,15 @@ import urllib.request
 
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS = ROOT / "assets"
-ASSETS.mkdir(exist_ok=True)
-USERNAME = os.environ.get("PROFILE_USER", "Yashabhi0")
-PALETTE = ["#263638", "#405B50", "#778759", "#BA9957", "#E4B15B"]
+ART = ASSETS / "art"
+DATA = ROOT / "data" / "snapshot.json"
 LEVELS = ["NONE", "FIRST_QUARTILE", "SECOND_QUARTILE", "THIRD_QUARTILE", "FOURTH_QUARTILE"]
+INK = "#0d1516"
+CREAM = "#f0dfb9"
+AMBER = "#dfa95b"
+MUTED = "#c6bfb0"
+RED = "#a94435"
+COLORS = ["#29302d", "#77593a", "#b58040", "#dbab5b", "#ffdf92"]
 
 def fetch():
     query = """query($login:String!){user(login:$login){
@@ -20,104 +27,131 @@ def fetch():
         contributionDays{date weekday contributionCount contributionLevel}}}}
       repositories(privacy:PUBLIC,ownerAffiliations:OWNER){totalCount}
     }}"""
-    req = urllib.request.Request(
-        "https://api.github.com/graphql",
-        data=json.dumps({"query": query, "variables": {"login": USERNAME}}).encode(),
-        headers={"Authorization": "Bearer " + os.environ["GITHUB_TOKEN"],
-                 "User-Agent": "crime-101-profile", "Content-Type": "application/json"})
+    payload = json.dumps({"query": query, "variables": {"login": os.getenv("PROFILE_USER", "Yashabhi0")}}).encode()
+    req = urllib.request.Request("https://api.github.com/graphql", data=payload, headers={
+        "Authorization": "Bearer " + os.environ["GITHUB_TOKEN"],
+        "Content-Type": "application/json", "User-Agent": "crime-101-profile-v2"})
     with urllib.request.urlopen(req, timeout=40) as response:
         result = json.load(response)
     if result.get("errors") or not result.get("data", {}).get("user"):
-        raise RuntimeError("GitHub API returned errors; retaining previous assets")
+        raise RuntimeError("GitHub API request failed: existing artwork has not been overwritten.")
     return result["data"]["user"]
 
-def svg(name, width, height, content):
-    markup = f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}">{content}</svg>'
-    (ASSETS / name).write_text(markup, encoding="utf-8")
+def art(filename, x, y, w, h, align="xMidYMid"):
+    b64 = base64.b64encode((ART / filename).read_bytes()).decode()
+    return f'<image x="{x}" y="{y}" width="{w}" height="{h}" preserveAspectRatio="{align} slice" xlink:href="data:image/jpeg;base64,{b64}"/>'
 
-def t(x, y, text, size=18, fill="#E7D9B9", weight=400):
-    return f'<text x="{x}" y="{y}" font-family="monospace" font-size="{size}" font-weight="{weight}" fill="{fill}">{html.escape(str(text))}</text>'
+def txt(x,y,s,size=20,color=CREAM,bold=False,condensed=False,spacing=0):
+    font = "'Oswald', 'Arial Narrow', 'Liberation Sans Narrow', 'DejaVu Sans', sans-serif" if condensed else "'DejaVu Sans', Arial, sans-serif"
+    return f'<text x="{x}" y="{y}" font-family="{font}" font-size="{size}" font-weight="{700 if bold else 400}" letter-spacing="{spacing}" fill="{color}">{html.escape(str(s))}</text>'
 
-def activity(user=None):
-    if user:
-        cal = user["contributionsCollection"]["contributionCalendar"]
-        weeks = cal["weeks"]
-        days = sorted((d for w in weeks for d in w["contributionDays"]), key=lambda d: d["date"])
-        active = sum(d["contributionCount"] > 0 for d in days)
-        streak = longest = 0
-        prev = None
-        for d in days:
-            day = dt.date.fromisoformat(d["date"])
-            streak = (streak + 1 if prev and day == prev + dt.timedelta(days=1) else 1) if d["contributionCount"] else 0
-            longest = max(longest, streak)
-            prev = day
-        values = [f'{cal["totalContributions"]:,}', str(active), str(longest), str(user["repositories"]["totalCount"])]
-        status = "Rolling year • GitHub-reported contributions"
-    else:
-        weeks = []
-        values = ["—"] * 4
-        status = "Awaiting first GitHub Actions update"
-    o = '<rect width="1200" height="376" rx="12" fill="#10191B"/><path d="M28 93H1172" stroke="#53635C"/>'
-    o += t(28, 40, "THE 101 / ACTIVITY REPORT", 27, "#E7D9B9", 700)
-    o += t(28, 69, status, 17, "#A0ADB0")
-    for i, (label, value) in enumerate(zip(["CONTRIBUTIONS", "ACTIVE DAYS", "LONGEST STREAK", "PUBLIC REPOS"], values)):
-        x = 28 + i*293
-        o += t(x, 121, label, 15, "#A0ADB0") + t(x, 155, value, 29, "#E4B15B", 700)
-    last_month = None
-    step = min(20, 1110 / max(len(weeks), 53))
-    for i, week in enumerate(weeks):
-        x = 59 + i*step
+def svg(w,h,o):
+    return f'<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="{w}" height="{h}" viewBox="0 0 {w} {h}"><defs><linearGradient id="fade"><stop stop-color="#101717"/><stop offset=".55" stop-color="#101717"/><stop offset="1" stop-color="#101717" stop-opacity="0"/></linearGradient><linearGradient id="base" x2="0" y2="1"><stop stop-color="#080e10" stop-opacity=".47"/><stop offset="1" stop-color="#080e10" stop-opacity=".96"/></linearGradient></defs><rect width="{w}" height="{h}" fill="{INK}"/>{o}</svg>'
+
+def edge(y,w=1200):
+    return f'<path d="M0 {y}H{w}" stroke="#b98547" stroke-width="2"/>'
+
+def activity(user):
+    cal=user["contributionsCollection"]["contributionCalendar"]
+    weeks=cal["weeks"]
+    days=sorted((d for week in weeks for d in week["contributionDays"]),key=lambda d:d["date"])
+    active=sum(d["contributionCount"]>0 for d in days)
+    streak=longest=0
+    previous=None
+    for d in days:
+        day=dt.date.fromisoformat(d["date"])
+        if d["contributionCount"]:
+            streak=streak+1 if previous and day==previous+dt.timedelta(days=1) else 1
+        else:
+            streak=0
+        longest=max(longest,streak)
+        previous=day
+    w,h=1200,408
+    o=art("freeway.jpg",0,0,w,h,"xMidYMid")+'<rect width="1200" height="408" fill="url(#base)"/>'
+    o+=txt(34,55,"THE 101 — ACTIVITY REPORT",40,CREAM,True,True,1)
+    o+='<path d="M34 67H291" stroke="#b94031" stroke-width="3"/>'
+    o+=txt(35,91,"ROLLING YEAR  /  GITHUB CONTRIBUTIONS",15,CREAM,True,False,1.3)
+    for i,(label,value) in enumerate(zip(["CONTRIBUTIONS","ACTIVE DAYS","LONGEST STREAK","PUBLIC REPOS"],[cal["totalContributions"],active,longest,user["repositories"]["totalCount"]])):
+        x=35+i*295
+        o+=txt(x,135,f"{value:,}",34,AMBER,True,True)
+        o+=txt(x,158,label,14,CREAM,True,False,.8)
+    o+='<rect x="24" y="174" width="1152" height="169" rx="3" fill="#0b1112" fill-opacity=".76" stroke="#886b4b" stroke-opacity=".7"/>'
+    # Calendar is real data. Graph fills the width, so all 53/54 weeks are readable.
+    left=72; step=1090/max(53,len(weeks)); last_month=None
+    for i,week in enumerate(weeks):
+        x=left+i*step
         for d in week["contributionDays"]:
-            month = dt.date.fromisoformat(d["date"]).strftime("%b")
-            if month != last_month:
-                o += t(x, 185, month, 11, "#B2B8B1")
-                last_month = month
-            y = 194 + d["weekday"]*17
-            level = LEVELS.index(d["contributionLevel"])
-            desc = html.escape(f'{d["date"]}: {d["contributionCount"]} contributions')
-            o += f'<rect x="{x:.2f}" y="{y}" width="{step-3:.2f}" height="14" rx="2" fill="{PALETTE[level]}"><title>{desc}</title></rect>'
-    if not weeks:
-        o += t(59, 240, "Contribution calendar appears after the first successful refresh.", 18, "#A0ADB0")
-    for i, color in enumerate(PALETTE):
-        o += f'<rect x="{1010+i*18}" y="173" width="13" height="10" rx="2" fill="{color}"/>'
-    o += '<rect x="28" y="319" width="1144" height="43" rx="5" fill="#20292A"/><path d="M28 322H1172 M28 359H1172" stroke="#887A64" stroke-width="2"/><path d="M40 341H1160" stroke="#A99C70" stroke-dasharray="20 14" opacity=".65"/>'
-    o += """<style>
-    .moving { animation: drive 13s linear infinite; }
-    @keyframes drive { from {transform:translateX(0px)} to {transform:translateX(1050px)} }
-    @media (prefers-reduced-motion: reduce) { .moving {animation:none} }
-    </style>
-    <g class="moving"><g transform="translate(42 326)">
-    <path d="M0 22L9 12L19 9L29 2H54L65 10L77 13L82 22V25H0Z" fill="#244B40" stroke="#C6B78D" stroke-width="1.5"/>
-    <path d="M29 4H53L60 11H22Z" fill="#0D181A"/>
-    <circle cx="18" cy="24" r="6" fill="#0A1010" stroke="#938D78"/><circle cx="65" cy="24" r="6" fill="#0A1010" stroke="#938D78"/>
-    <path d="M1 19H8" stroke="#FF5148" stroke-width="3"/><path d="M74 17H80" stroke="#F9D884" stroke-width="3"/>
-    <path d="M-14 20H-3" stroke="#C85540" stroke-width="2"/>
-    </g></g>"""
-    svg("activity.svg", 1200, 376, o)
+            date=dt.date.fromisoformat(d["date"])
+            month=(date.year,date.month)
+            if month!=last_month:
+                # Skip the leading partial month to prevent overlapping labels.
+                if i>0 or date.day<=7:
+                    o+=txt(x,195,date.strftime("%b"),12,MUTED)
+                last_month=month
+            y=203+d["weekday"]*17.5
+            lev=LEVELS.index(d["contributionLevel"])
+            count=d["contributionCount"]
+            o+=f'<rect x="{x:.2f}" y="{y:.2f}" width="{step-3:.2f}" height="14.5" rx="1.8" fill="{COLORS[lev]}" stroke="#ad8962" stroke-opacity=".14"><title>{d["date"]}: {count} contributions</title></rect>'
+    for i,label in enumerate(["Sun","Mon","Tue","Wed","Thu","Fri","Sat"]):
+        if i in (1,3,5): o+=txt(36,214+i*17.5,label,11,MUTED)
+    o+=txt(36,337,days[0]["date"]+"  —  "+days[-1]["date"],12,MUTED)
+    o+=txt(935,337,"LESS",11,MUTED)
+    for i,c in enumerate(COLORS): o+=f'<rect x="{979+i*22}" y="326" width="18" height="12" fill="{c}" rx="1"/>'
+    o+=txt(1096,337,"MORE",11,MUTED)
+    o+='<rect x="0" y="355" width="1200" height="53" fill="#11191a" fill-opacity=".9"/><path d="M0 362H1200M0 401H1200" stroke="#9e8358" stroke-width="2"/><path d="M0 381H1200" stroke="#bdab70" stroke-width="1.5" stroke-dasharray="27 17" opacity=".6"/>'
+    # A side-view Camaro-inspired illustration, animated using CSS only.
+    o+='''<style>.car{animation:drive 14s linear infinite}@keyframes drive{from{transform:translateX(0px)}to{transform:translateX(1010px)}}.tail{animation:glow 2s ease-in-out infinite alternate}@keyframes glow{to{opacity:.4}}@media(prefers-reduced-motion:reduce){.car,.tail{animation:none}}</style>
+    <g class="car"><g transform="translate(42 364)">
+      <path class="tail" d="M-30 23H0M-16 27H1" stroke="#ff6148" stroke-width="2"/>
+      <path d="M0 26L7 13 25 12 39 3 72 4 88 14 116 18 121 26V30H0Z" fill="#28493d" stroke="#d7c2a0" stroke-width="1.5"/>
+      <path d="M28 12L41 6H70L83 14H28Z" fill="#10191d" stroke="#8a9c95"/>
+      <path d="M8 19H113M85 15L85 26" stroke="#698575" stroke-width="1.2"/>
+      <circle cx="23" cy="29" r="8" fill="#080e10" stroke="#aa9e83" stroke-width="2"/><circle cx="99" cy="29" r="8" fill="#080e10" stroke="#aa9e83" stroke-width="2"/>
+      <path d="M2 21H9" stroke="#ed523e" stroke-width="4"/><path d="M112 20H118" stroke="#ffe1a0" stroke-width="4"/>
+    </g></g>'''
+    o+=edge(1)+edge(407)
+    (ASSETS/"v2-activity.svg").write_text(svg(w,h,o),encoding="utf-8")
 
-PROJECTS = [
-    ("spawn.svg","SPAWN","Developer automation","Python / CLI","01",
-     '<rect x="385" y="43" width="145" height="103" rx="8" fill="#122426" stroke="#B6A171" stroke-width="2"/><path d="M385 65H530" stroke="#B6A171"/><path d="M401 84L416 96L401 108M426 111H453" stroke="#E5B463" stroke-width="4" fill="none"/><path d="M500 77v40" stroke="#4C8172"/>'),
-    ("re-exist.svg","RE:EXIST","Research & discovery","AI agents / discovery","02",
-     '<g stroke="#C79D65" stroke-width="2" fill="#2C4F48"><path d="M410 68L462 48L518 78L494 126L434 133L410 68L494 126L462 48L434 133L518 78" fill="none"/><circle cx="410" cy="68" r="9"/><circle cx="462" cy="48" r="9"/><circle cx="518" cy="78" r="9"/><circle cx="494" cy="126" r="9"/><circle cx="434" cy="133" r="9"/></g>'),
-    ("medpfp.svg","MedPFP","Healthcare data","NLP / data","03",
-     '<rect x="406" y="42" width="107" height="107" rx="10" fill="#25413D" stroke="#D2A66C" stroke-width="2"/><path d="M459 60V130M425 95H493" stroke="#D9C39E" stroke-width="15"/><path d="M385 143L415 143 429 132 440 153 454 135 464 143H536" stroke="#D68B43" fill="none" stroke-width="2"/>'),
-    ("prism.svg","PRism","Pull request intelligence","AI / RAG / code review","04",
-     '<path d="M455 42L523 137H395Z" fill="#3A5B51" stroke="#DBB37A" stroke-width="2"/><path d="M382 85L448 95" stroke="#E7D9B9" stroke-width="3"/><path d="M448 95L547 62M448 95L547 94M448 95L547 128" stroke="#D68B43" stroke-width="3"/>'),
-]
+def static():
+    out=ROOT/"design"
+    out.mkdir(exist_ok=True)
+    def write(name,w,h,o): (out/(name+".svg")).write_text(svg(w,h,o+edge(1)+edge(h-1)),encoding="utf-8")
+    # Original cinematic compositions reproduce the chosen visual language, not an external studio poster.
+    o=art("dossier.jpg",960,0,240,155,"xMaxYMid")+'<rect width="1200" height="155" fill="url(#fade)"/>'
+    o+=txt(34,70,"THE PROFILE",47,CREAM,True,True,1)
+    o+='<path d="M306 30V125" stroke="#a94435" stroke-width="3"/>'
+    o+=txt(334,48,"B.TECH DATA SCIENCE UNDERGRADUATE",23,CREAM,True,True,.7)
+    o+=txt(334,79,"MLR Institute of Technology",20,MUTED)
+    o+=txt(334,111,"Agentic AI  /  NLP  /  Data science  /  Software engineering",18,CREAM)
+    write("v2-profile",1200,155,o)
+    o=txt(34,54,"CASE FILES",44,CREAM,True,True,1)+'<path d="M310 40H1165" stroke="#a94435" stroke-width="2"/>'
+    write("v2-case-files",1200,75,o)
+    projects=[
+      ("spawn","SPAWN","DEVELOPER AUTOMATION / PYTHON CLI",["Initialize projects, Git and virtual","environments from a local CLI."]),
+      ("re-exist","RE:EXIST","AGENTIC AI / RESEARCH & DISCOVERY",["Find problems worth solving and","open-source projects worth reviving."]),
+      ("medpfp","MedPFP","HEALTHCARE / NLP / DATA",["Address fragmented patient records","through healthcare-focused software."]),
+      ("prism","PRism","AI AGENTS / RAG / CODE REVIEW",["Analyze pull requests, security issues","and code changes with AI agents."]),
+    ]
+    for name,title,subtitle,lines in projects:
+        o=art(name+".jpg",440,0,760,185,"xMidYMid")+'<rect width="1200" height="185" fill="url(#fade)"/>'
+        o+='<path d="M29 28V153" stroke="#a94435" stroke-width="4"/>'
+        o+=txt(48,61,title,43,CREAM,True,True,1)
+        o+=txt(48,91,subtitle,17,AMBER,True,True,.5)
+        for i,l in enumerate(lines): o+=txt(48,123+24*i,l,18,CREAM)
+        o+=txt(1000,166,"VIEW REPOSITORY  ›",15,CREAM,True,True,.5)
+        write("v2-"+name,1200,185,o)
+    o=art("toolkit.jpg",923,0,277,195,"xMidYMid")+'<rect width="1200" height="195" fill="url(#fade)"/>'
+    o+=txt(34,54,"THE TOOLKIT",43,CREAM,True,True,1)
+    o+='<path d="M34 65H263" stroke="#a94435" stroke-width="3"/>'
+    o+=txt(34,97,"LANGUAGES",16,AMBER,True,True,1)+txt(218,97,"Python  /  C",21,CREAM,True)
+    o+=txt(34,133,"AI & DATA",16,AMBER,True,True,1)+txt(218,133,"Agentic AI  /  NLP  /  Data Science  /  Prompt Engineering",20,CREAM)
+    o+=txt(34,169,"TOOLS",16,AMBER,True,True,1)+txt(218,169,"Git  /  GitHub  /  VS Code  /  Cursor",20,CREAM)
+    write("v2-toolkit",1200,195,o)
 
-def cards():
-    for name, title, subtitle, stack, number, art in PROJECTS:
-        o = '<rect width="570" height="184" rx="9" fill="#142225"/><path d="M0 174H570" stroke="#D68B43" stroke-width="5"/><path d="M365 0V184" stroke="#495B59"/><path d="M373 22H551M373 164H551" stroke="#455759" stroke-dasharray="6 7"/>'
-        o += t(23, 33, "CASE FILE / "+number, 15, "#D68B43")
-        o += t(23, 78, title, 34, "#E7D9B9", 700)
-        o += t(23, 110, subtitle, 16, "#C5D0CA")
-        o += t(23, 145, stack, 14, "#D68B43")
-        svg(name, 570, 184, o+art)
-
-if __name__ == "__main__":
-    if "--offline" in sys.argv:
-        activity()
+if __name__=="__main__":
+    if "--static" in sys.argv:
+        static()
+    elif "--offline" in sys.argv:
+        activity(json.loads(DATA.read_text()))
     else:
         activity(fetch())
-    cards()

@@ -1,19 +1,20 @@
-<div align="center">
-<img src="assets/v2-hero.jpg" width="100%" alt="Yashwanth Abhishek — AI systems, software and open source. Crime 101-inspired artwork featuring Chris Hemsworth, Mark Ruffalo and classic cars."/>
-<img src="assets/v2-profile.png" width="100%" alt="The Profile: B.Tech Data Science undergraduate at MLR Institute of Technology. Agentic AI, NLP, data science and software engineering."/>
-<img src="assets/v2-activity.svg" width="100%" alt="The 101 — rolling-year GitHub contribution calendar and real contribution, active day, longest streak and public repository statistics. Animated car on an LA freeway."/>
-<img src="assets/v2-case-files.png" width="100%" alt="Case files — featured projects"/>
-<a href="https://github.com/Yashabhi0/Spawn"><img src="assets/v2-spawn.png" width="100%" alt="Spawn — developer automation, Python CLI. Initialize projects, Git and virtual environments. View repository." /></a>
-<a href="https://github.com/Yashabhi0/RE-EXIST"><img src="assets/v2-re-exist.png" width="100%" alt="RE:EXIST — agentic AI research and discovery. Find problems worth solving and open-source projects worth reviving. View repository." /></a>
-<a href="https://github.com/Yashabhi0/MedPFP"><img src="assets/v2-medpfp.png" width="100%" alt="MedPFP — healthcare data and NLP. Address fragmented patient records through healthcare-focused software. View repository." /></a>
-<a href="https://github.com/Yashabhi0/PRism"><img src="assets/v2-prism.png" width="100%" alt="PRism — AI agents, RAG and code review. Analyze pull requests, security issues and code changes with AI agents. View repository." /></a>
-<img src="assets/v2-toolkit.png" width="100%" alt="The Toolkit: Python, C, agentic AI, NLP, data science, prompt engineering, Git, GitHub, VS Code and Cursor."/>
-<img src="assets/v2-footer.jpg" width="100%" alt="Closing shot of a green muscle car under nighttime Los Angeles lights."/>
-</div>
+![YASH.EXE — a three-eyed cat levitates as the psychic overload meter fills](assets/overload.gif)
 
-<div align="center">
+## Yashwanth Abhishek · Hyderabad, India
 
-[GitHub](https://github.com/Yashabhi0) · [LinkedIn](https://www.linkedin.com/in/yashwanth-abhishek-4626a8323/) · [Email](mailto:yashwanthabhishek05@gmail.com) · [Spawn on PyPI](https://pypi.org/project/spawnio/)
+I build CLI tools and AI agents. My usual excuse for starting a project is “I’m tired of doing this by hand.”
 
-<sub>Original fan-art tribute inspired by Crime 101. Not affiliated with the film or its cast.</sub>
-</div>
+At the Center for Innovation and Entrepreneurship, I help first-year students turn their ideas into working software and hardware.
+
+### What I’ve been working on
+
+| Project | What it does |
+| --- | --- |
+| [**Spawn**](https://github.com/Yashabhi0/Spawn) | Sets up a project folder, Git repo and Python environment from one interactive command. [Try it on PyPI](https://pypi.org/project/spawnio/) |
+| [**PRism**](https://github.com/Yashabhi0/PRism) | Summarizes pull requests and flags issues for reviewers. |
+| [**RE:EXIST**](https://github.com/Yashabhi0/RE-EXIST) | Looks for software ideas worth building or bringing back to life. |
+| [**MedPFP**](https://github.com/Yashabhi0/MedPFP) | Brings patient records from different hospitals and clinics together. |
+
+[LinkedIn](https://www.linkedin.com/in/guvvala-yashwanth-abhishek/) · [Email](mailto:yashwanthabhishek05@gmail.com) · [More projects](https://github.com/Yashabhi0?tab=repositories)
+
+> The cat has refused to comment.
